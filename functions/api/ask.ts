@@ -130,40 +130,43 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
-    const providerResponse = await fetch(OPENROUTER_ENDPOINT, {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer " + apiKey,
-        "Content-Type": "application/json",
-        "X-Title": "Ask EdgeCase",
-      },
-      body: JSON.stringify({
-        model: "openrouter/free",
-        messages: providerMessages,
-        max_tokens: MAX_OUTPUT_TOKENS,
-      }),
-      signal: controller.signal,
-    });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const providerResponse = await fetch(OPENROUTER_ENDPOINT, {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + apiKey,
+          "Content-Type": "application/json",
+          "X-Title": "Ask EdgeCase",
+        },
+        body: JSON.stringify({
+          model: "openrouter/free",
+          messages: providerMessages,
+          max_tokens: MAX_OUTPUT_TOKENS,
+        }),
+        signal: controller.signal,
+      });
 
-    if (!providerResponse.ok) {
-      return jsonError(
-        providerResponse.status === 429 ? "PROVIDER_BUSY" : "PROVIDER_UNAVAILABLE",
-        providerResponse.status === 429
-          ? "The model is busy. Please try again shortly."
-          : "The model is temporarily unavailable. Please try again shortly.",
-        providerResponse.status === 429 ? 429 : 502,
-      );
+      if (!providerResponse.ok) {
+        return jsonError(
+          providerResponse.status === 429 ? "PROVIDER_BUSY" : "PROVIDER_UNAVAILABLE",
+          providerResponse.status === 429
+            ? "The model is busy. Please try again shortly."
+            : "The model is temporarily unavailable. Please try again shortly.",
+          providerResponse.status === 429 ? 429 : 502,
+        );
+      }
+
+      const providerData = (await providerResponse.json()) as {
+        choices?: Array<{ message?: { content?: unknown } }>;
+      };
+      const content = providerData.choices?.[0]?.message?.content;
+      if (typeof content !== "string" || content.trim().length === 0) {
+        continue;
+      }
+
+      return Response.json({ message: content.trim(), mode });
     }
-
-    const providerData = (await providerResponse.json()) as {
-      choices?: Array<{ message?: { content?: unknown } }>;
-    };
-    const content = providerData.choices?.[0]?.message?.content;
-    if (typeof content !== "string" || content.trim().length === 0) {
-      return jsonError("EMPTY_RESPONSE", "The model returned no answer. Please try again.", 502);
-    }
-
-    return Response.json({ message: content.trim(), mode });
+    return jsonError("EMPTY_RESPONSE", "The model returned no answer after two attempts. Please try again.", 502);
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {
       return jsonError("REQUEST_TIMEOUT", "The model took too long to respond. Please try again.", 504);
