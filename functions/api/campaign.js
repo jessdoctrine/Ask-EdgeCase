@@ -1,7 +1,7 @@
 // Cloudflare Pages. Keep both secrets exclusively in server bindings.
 export async function onRequest({request, env}) {
   const reply = (status, error) => Response.json({error}, {
-    status, headers: {"Cache-Control":"no-store", "X-Campaign-Route":"v3"}
+    status, headers: {"Cache-Control":"no-store", "X-Campaign-Route":"v4"}
   });
   if (request.method !== "POST") return reply(405, "POST required");
   const token = env.CAMPAIGN_TOKEN ?? env.Campaign_Token;
@@ -20,12 +20,19 @@ export async function onRequest({request, env}) {
   const routing = env.CAMPAIGN_MODEL ? {model:env.CAMPAIGN_MODEL} : {
     models:["google/gemma-4-31b-it:free","nvidia/nemotron-3.5-super-vl:free","openrouter/free"]
   };
+  let result;
   try {
-    const result = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method:"POST", redirect:"error",
+    result = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method:"POST", redirect:"manual",
       headers: {Authorization:"Bearer " + env.OPENROUTER_API_KEY.trim(), "Content-Type":"application/json"},
       body: JSON.stringify({...routing, messages, response_format:{type:"json_object"}, max_tokens:5000})
     });
+  } catch {
+    return reply(502, "OpenRouter connection failed before response");
+  }
+  if (result.status >= 300 && result.status < 400)
+    return reply(502, "OpenRouter redirect blocked");
+  try {
     const data = await result.json().catch(() => null);
     if (!result.ok || data?.error) {
       const status = result.ok ? Number(data.error.code) : result.status;
@@ -40,6 +47,6 @@ export async function onRequest({request, env}) {
     if (!data?.choices?.[0]?.message?.content) return reply(502,"OpenRouter returned no content");
     return Response.json(data,{headers:{"Cache-Control":"no-store"}});
   } catch {
-    return reply(502, "Cloudflare could not complete the OpenRouter request");
+    return reply(502, "OpenRouter response processing failed");
   }
 }
