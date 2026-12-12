@@ -1,7 +1,7 @@
 // Cloudflare Pages. Keep both secrets exclusively in server bindings.
 export async function onRequest({request, env}) {
   const reply = (status, error) => Response.json({error}, {
-    status, headers: {"Cache-Control":"no-store", "X-Campaign-Route":"v2"}
+    status, headers: {"Cache-Control":"no-store", "X-Campaign-Route":"v3"}
   });
   if (request.method !== "POST") return reply(405, "POST required");
   const token = env.CAMPAIGN_TOKEN ?? env.Campaign_Token;
@@ -17,16 +17,29 @@ export async function onRequest({request, env}) {
       messages[0]?.role !== "system" || messages[1]?.role !== "user" ||
       typeof messages[0].content !== "string" || !Array.isArray(messages[1].content))
     return reply(400, "Invalid campaign messages");
+  const routing = env.CAMPAIGN_MODEL ? {model:env.CAMPAIGN_MODEL} : {
+    models:["google/gemma-4-31b-it:free","nvidia/nemotron-3.5-super-vl:free","openrouter/free"]
+  };
   try {
     const result = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method:"POST", redirect:"error",
-      headers: {Authorization:"Bearer " + env.OPENROUTER_API_KEY, "Content-Type":"application/json"},
-      body: JSON.stringify({model:env.CAMPAIGN_MODEL || "openrouter/free",
-        messages, response_format:{type:"json_object"}, max_tokens:5000})
+      headers: {Authorization:"Bearer " + env.OPENROUTER_API_KEY.trim(), "Content-Type":"application/json"},
+      body: JSON.stringify({...routing, messages, response_format:{type:"json_object"}, max_tokens:5000})
     });
-    if (!result.ok) return reply(result.status === 429 ? 429 : 502, "Model unavailable");
-    return new Response(result.body, {headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+    const data = await result.json().catch(() => null);
+    if (!result.ok || data?.error) {
+      const status = result.ok ? Number(data.error.code) : result.status;
+      const reason = {
+        400:"Request rejected",401:"API key rejected",402:"Credit or spending limit",
+        403:"Access denied",404:"No matching endpoint",408:"Timeout",413:"Request too large",
+        422:"Invalid input",429:"Rate limited",502:"Provider failure",503:"No available provider",
+        504:"Provider timeout"
+      }[status] || "Upstream error";
+      return reply(status === 429 ? 429 : 502, "OpenRouter " + (Number.isInteger(status) ? status : "error") + " - " + reason);
+    }
+    if (!data?.choices?.[0]?.message?.content) return reply(502,"OpenRouter returned no content");
+    return Response.json(data,{headers:{"Cache-Control":"no-store"}});
   } catch {
-    return reply(502, "Model unavailable");
+    return reply(502, "Cloudflare could not complete the OpenRouter request");
   }
 }
