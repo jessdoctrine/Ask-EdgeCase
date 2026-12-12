@@ -1,7 +1,7 @@
 // Cloudflare Pages. Keep both secrets exclusively in server bindings.
 export async function onRequest({request, env}) {
   const reply = (status, error) => Response.json({error}, {
-    status, headers: {"Cache-Control":"no-store", "X-Campaign-Route":"v4"}
+    status, headers: {"Cache-Control":"no-store", "X-Campaign-Route":"v5"}
   });
   if (request.method !== "POST") return reply(405, "POST required");
   const token = env.CAMPAIGN_TOKEN ?? env.Campaign_Token;
@@ -11,6 +11,8 @@ export async function onRequest({request, env}) {
     return reply(401, "Unauthorized");
   if (Number(request.headers.get("Content-Length")) > 8000000)
     return reply(413, "Request too large");
+  if (request.headers.get("X-Campaign-Check") === "auth")
+    return Response.json({authenticated:true}, {headers:{"Cache-Control":"no-store"}});
   const body = await request.json().catch(() => null);
   const messages = body?.messages;
   if (!Array.isArray(messages) || messages.length !== 2 ||
