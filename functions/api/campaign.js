@@ -1,7 +1,7 @@
 // Cloudflare Pages. Keep both secrets exclusively in server bindings.
 export async function onRequest({request, env}) {
   const reply = (status, error) => Response.json({error}, {
-    status, headers: {"Cache-Control":"no-store", "X-Campaign-Route":"v1"}
+    status, headers: {"Cache-Control":"no-store", "X-Campaign-Route":"v2"}
   });
   if (request.method !== "POST") return reply(405, "POST required");
   const token = env.CAMPAIGN_TOKEN ?? env.Campaign_Token;
