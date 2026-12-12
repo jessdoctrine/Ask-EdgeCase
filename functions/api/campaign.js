@@ -4,7 +4,7 @@ export async function onRequest({request, env}) {
     status, headers: {"Cache-Control":"no-store", "X-Campaign-Route":"v1"}
   });
   if (request.method !== "POST") return reply(405, "POST required");
-  const token = env.CAMPAIGN_TOKEN;
+  const token = env.CAMPAIGN_TOKEN ?? env.Campaign_Token;
   if (!token || token.length < 32 || !env.OPENROUTER_API_KEY)
     return reply(503, "Campaign unavailable");
   if (request.headers.get("Authorization") !== "Bearer " + token)
