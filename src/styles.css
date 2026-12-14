@@ -62,7 +62,13 @@ kbd { margin-left: auto; color: #8e6658; font: 11px "DM Mono", monospace; }
 .welcome { max-width: 610px; width: 100%; margin-top: -30px; }
 .welcome-mark { width: 48px; height: 48px; border: 1px solid #533021; color: var(--orange); display: grid; place-items: center; border-radius: 12px; background: #211611; margin-bottom: 28px; }
 .welcome-mark svg { width: 23px; height: 23px; }
-h1 { font-size: clamp(28px, 4vw, 43px); letter-spacing: -.055em; line-height: 1.05; margin: 0; max-width: 580px; }
+.welcome h1 {
+  font: normal 600 clamp(28px, 4vw, 43px)/1.1 Arial, Helvetica, sans-serif;
+  letter-spacing: -.045em;
+  text-wrap: balance;
+  margin: 0;
+  max-width: 580px;
+}
 .welcome p { color: #9a9ca1; font-size: 15px; line-height: 1.65; max-width: 520px; margin: 17px 0 31px; }
 .prompt-examples { display: flex; flex-wrap: wrap; gap: 8px; }
 .prompt-examples button { border: 1px solid #292c31; color: #c5c6c9; background: #131518; border-radius: 6px; padding: 10px 12px; font-size: 12px; cursor: pointer; }
